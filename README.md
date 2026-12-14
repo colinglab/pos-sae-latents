@@ -64,6 +64,17 @@ src/
     visualize_probing.py                    Per-layer summary/top-latent/UMAP plots from probe_onevsrest.py results
     visualize_probing_multilayer.py         Cross-layer F1 plot by PoS class (Appendix Fig. 8)
 
+  controlled_dataset/      Controlled template dataset (Section 3.1/5.3; Table 1; Fig. 7, 15-18)
+    extract_controlled_latents.py           Stanza-parse the templates + extract L* latents (layer 30)
+    compute_pos_percentages.py              Adds active_per_pos_percent / active_all_pos_percent columns
+    retag_aux.py                            Retags copular/auxiliary be/have VERB -> AUX (input to Fig. 7)
+
+data/
+  controlled_dataset/      The controlled dataset and its extracted latents (see "Controlled dataset")
+    items/                       Template items, one TSV per construction
+    latents_layer30/             Token-level L* activations, one CSV per construction x sentence variant
+    important_act_per_pos_layer30.pkl  The per-PoS latent groups L*_c (layer 30) used throughout the paper
+
 scripts/                   Shell entry points chaining the above (see "Running the pipeline")
 requirements.txt
 LICENSE
@@ -87,10 +98,12 @@ You will also need:
 - **Model/SAE access**: `meta-llama/Meta-Llama-3-8B` (Llama 3 Community
   License) and `EleutherAI/sae-llama-3-8b-32x`, both loaded from HuggingFace
   Hub at runtime (no local copy needed).
-- **Large data artifacts** (extracted activations, trained probe results):
-  this repo is code-only. The authors will publish the token-level SAE
-  activations and probe outputs used in the paper on HuggingFace
-  (link to be added upon release / acceptance).
+- **Treebank latents (optional)**: the token-level SAE activations extracted
+  from GUM at layer 30 are released on HuggingFace as
+  [`colinglab/UD_English-GUM-Latents_Meta-Llama-3-8B_L30`](https://huggingface.co/datasets/colinglab/UD_English-GUM-Latents_Meta-Llama-3-8B_L30).
+  Download them to skip step 1 of the pipeline below.
+- **Controlled dataset**: included in this repository under
+  `data/controlled_dataset/` (see [Controlled dataset](#controlled-dataset)).
 
 All scripts are plain argparse CLIs; run them from whatever working directory
 holds your data (they don't assume they live next to your data files).
@@ -103,6 +116,8 @@ scripts in `scripts/`, or call the underlying `src/` modules directly.
 1. **Extract SAE latents** (`scripts/01_extract_latents.sh`): parses the GUM
    CoNLL-U files, runs LLaMA-3-8B + the SAE, and aligns subword activations to
    UD tokens -> `layer-wise-latents/latents_{split}_..._{layer}.parquet`.
+   The layer-30 output of this step is available pre-extracted on
+   [HuggingFace](https://huggingface.co/datasets/colinglab/UD_English-GUM-Latents_Meta-Llama-3-8B_L30).
 2. **RQ1 one-vs-rest probing** (`scripts/02_run_onevsrest_probes.sh`): one
    L1-regularized logistic-regression classifier per PoS tag, 5-fold CV.
 3. **RQ2 salience & coverage** (`src/coverage_and_results/coverage_analysis.py`):
@@ -130,15 +145,59 @@ scripts in `scripts/`, or call the underlying `src/` modules directly.
    Both sweep scripts use a GPU-accelerated PyTorch solver
    (`src/robustness/*_torch.py`) instead of sklearn, for speed.
 
-## Known gap: controlled dataset (Section 3.1/4.3)
+## Controlled dataset
 
-This repository does **not** include the code that generates or evaluates the
-paper's 180-item controlled dataset (the noun/verb sentence templates like
-*"There is a dog"* / *"I see the dog"*, Table 1's pseudo-multilabel results,
-and Figures 7 and 14-17). That code was not found in the source working
-directory this repo was built from - if you have it, add it under e.g.
-`src/controlled_dataset/` before treating this repo as a full reproduction of
-the paper.
+`data/controlled_dataset/` contains the 180-item controlled dataset of Section
+3.1 (160 nouns from 16 semantic categories, evenly split between animate
+and inanimate referents, plus 20 verbs) and the layer-30 SAE latents extracted
+from it, as used for Table 1 and Figures 7 and 15-18.
+
+**Items** (`items/*.tsv`), one file per construction:
+
+| File | Base template (`sentence_1`) | Rows |
+|---|---|---|
+| `controlled_NOUN_there_is.tsv` | There is/are/was/were ([DET]) [NOUN] | 640 |
+| `controlled_NOUN_i_see.tsv` | I see/saw [DET] [NOUN] | 640 |
+| `controlled_NOUN_i_have.tsv` | I have/had ([DET]) [NOUN] | 640 |
+| `controlled_VERB_i_verb.tsv` | I [VERB] | 40 |
+
+Each noun is instantiated in singular/plural and present/past (4 rows per
+noun); each verb in present/past (2 rows per verb). Every row has three
+variants, built by adding one token at a time: `sentence_1` (base),
+`sentence_2` (+ ADJ for nouns, + ADV for verbs) and `sentence_3` (+ final
+punctuation). The remaining columns record the semantic category, animacy,
+number, tense and whether the target starts with a vowel.
+
+**Latents** (`latents_layer30/{items_stem}_sentence_{1,2,3}.csv`): one row per
+UD token (Stanza tokenization/tagging, so `upos` is predicted, not gold), with
+`sent_id` = row index in the items TSV, the CoNLL-U fields, one `act_<id>`
+column per L* latent that fired at least once in that file (activation
+strength, 0 = inactive), and `active_per_pos_percent` /
+`active_all_pos_percent` (share of each PoS group L*_c active on the token).
+Sentences were extracted without any prefix; Appendix B.3.1 (Fig. 19) reruns
+the extraction with a `"1) "` prefix.
+
+To regenerate (GPU needed):
+
+```bash
+python src/controlled_dataset/extract_controlled_latents.py \
+    --input_dir data/controlled_dataset/items \
+    --output_dir data/controlled_dataset/latents_layer30 \
+    --pickle_path data/controlled_dataset/important_act_per_pos_layer30.pkl
+python src/controlled_dataset/compute_pos_percentages.py \
+    --input_dir data/controlled_dataset/latents_layer30 \
+    --pickle_path data/controlled_dataset/important_act_per_pos_layer30.pkl
+```
+
+Figure 7 uses a copy in which Stanza's VERB tag on *be*/*have* is replaced by
+AUX (activations unchanged):
+
+```bash
+python src/controlled_dataset/retag_aux.py \
+    --input_dir data/controlled_dataset/latents_layer30 \
+    --output_dir data/controlled_dataset/latents_layer30_aux \
+    --pickle_path data/controlled_dataset/important_act_per_pos_layer30.pkl
+```
 
 ## Citation
 
