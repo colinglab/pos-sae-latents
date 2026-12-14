@@ -202,14 +202,25 @@ python src/controlled_dataset/retag_aux.py \
 ## Citation
 
 ```bibtex
-@inproceedings{bondielli2026pos,
-  title     = {Parts-of-Speech as Emergent Categories in {SAE} Latent Space},
-  author    = {Bondielli, Alessandro and Passaro, Lucia and Auriemma, Serena and Lenci, Alessandro},
-  booktitle = {Proceedings of the 2026 Conference on Empirical Methods in Natural Language Processing},
-  year      = {2026},
-  month     = oct,
-  publisher = {Association for Computational Linguistics},
-  note      = {To appear}
+@inproceedings{bondielli-etal-2026-parts,
+    title = "Parts-of-Speech as Emergent Categories in {SAE} Latent Space",
+    author = "Bondielli, Alessandro  and
+      Passaro, Lucia  and
+      Auriemma, Serena  and
+      Lenci, Alessandro",
+    editor = "Lee, Hung-Yi  and
+      Dev, Sunipa  and
+      Li, Junyi Jessy  and
+      Elliott, Desmond",
+    booktitle = "Proceedings of the 2026 Conference on Empirical Methods in Natural Language Processing",
+    month = oct,
+    year = "2026",
+    address = "Budapest, Hungary",
+    publisher = "Association for Computational Linguistics",
+    url = "https://aclanthology.org/2026.emnlp-main.2656/",
+    doi = "10.18653/2026.emnlp-main.2656",
+    pages = "60465--60481",
+    ISBN = "979-8-89176-459-0"
 }
 ```
 
